@@ -1,0 +1,51 @@
+# Robot constants. Code reads everything from here; nothing physical is hard-coded.
+#
+# Lengths are metres. Angles are DEGREES in this file for readability and are
+# converted to radians by lamp.config on load. Code works in radians.
+#
+# Values marked TBD are placeholders until the printed parts are measured.
+
+geometry:
+  shoulder_height: 0.10   # TBD  table surface -> shoulder pivot
+  upper_arm: 0.20         # TBD  shoulder pivot -> elbow pivot
+  forearm: 0.20           # TBD  elbow pivot -> head (wrist) pivot
+  head_length: 0.06       # TBD  head pivot -> camera / lamp face
+
+servo:
+  port: /dev/ttyUSB0      # USB bus-servo adapter
+  baudrate: 1000000
+  ticks_per_rev: 4096
+  centre_tick: 2048       # tick value that means 0 rad (before offset)
+
+# Joint angle conventions (all in the vertical plane set by the turntable):
+#   turntable   yaw about +z, 0 = facing +x (forward), positive = turn left
+#   shoulder    upper-arm elevation above horizontal, positive = up
+#   elbow       forearm angle relative to the upper arm, positive = up
+#   head_pitch  head angle relative to the forearm, positive = up
+#
+# id:          bus ID (TBD, confirm with tools/servo_scan.py)
+# direction:   +1 or -1, flips if the horn is mounted mirrored
+# offset_deg:  servo reading when the joint is at its 0 (calibration)
+joints:
+  turntable:  {id: 1, mode: position, min_deg: -170, max_deg: 170, direction: 1, offset_deg: 0}
+  shoulder:   {id: 2, mode: position, min_deg: -10,  max_deg: 110, direction: 1, offset_deg: 0}
+  elbow:      {id: 3, mode: position, min_deg: -150, max_deg: 10,  direction: 1, offset_deg: 0}
+  # Proposed 4th servo. Without it the camera always points along the forearm,
+  # so head position and aim cannot be chosen independently.
+  head_pitch: {id: 6, mode: position, min_deg: -90,  max_deg: 60,  direction: 1, offset_deg: 0}
+
+cams:
+  cam_left:  {id: 4, mode: motor}
+  cam_right: {id: 5, mode: motor}   # optional; one centre cam is the fallback
+
+# Rest pose the lamp returns to, and the pose hand-pointing tilts the head from.
+neutral_pose_deg:
+  turntable: 0
+  shoulder: 60
+  elbow: -90
+  head_pitch: -15
+
+safety:
+  max_temperature_c: 65
+  min_cell_voltage: 3.5
+  cells: 2                # TBD  2S or 3S pack
