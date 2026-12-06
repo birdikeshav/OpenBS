@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenBS servo panel</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --card: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #dddcd6;
+    --accent: #2f6fdf; --accent-soft: #e5edfc; --ok: #2e8b57; --warn: #c27c0e; --bad: #c8382f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --card: #20201e; --ink: #ecebe6; --muted: #9a9993; --line: #34332f;
+            --accent: #6b9cff; --accent-soft: #1f2a40; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+  .badge.sim { background: #fbeed6; color: var(--warn); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); display: inline-block; }
+  .dot.on { background: var(--ok); }
+  .spacer { flex: 1; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button:active { transform: translateY(1px); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #stopAll { background: var(--bad); border-color: var(--bad); color: #fff; font-weight: 700; padding: 8px 18px; letter-spacing: .03em; }
+  main { display: grid; grid-template-columns: 1fr 340px; gap: 20px; padding: 20px; max-width: 1200px; margin: 0 auto; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 4px 0 10px; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-bottom: 22px; }
+  .card { background: var(--card); border: 1.5px solid var(--line); border-radius: 12px; padding: 12px; cursor: pointer; user-select: none; display: grid; grid-template-columns: 74px 1fr; gap: 10px; align-items: center; }
+  .card.sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .card.err { border-color: var(--bad); }
+  .card .title { font-weight: 600; }
+  .card .name { color: var(--muted); font-weight: 400; }
+  .card .big { font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 600; }
+  .card .small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+  .chip { font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+  .chip.on { border-color: var(--ok); color: var(--ok); }
+  .chip.wheel { border-color: var(--warn); color: var(--warn); }
+  .chip.hot { border-color: var(--bad); color: var(--bad); }
+  .dial circle.face { fill: none; stroke: var(--line); stroke-width: 6; }
+  .dial line { stroke: var(--accent); stroke-width: 4; stroke-linecap: round; }
+  .dial circle.hub { fill: var(--accent); }
+  .dial line.tick { stroke: var(--muted); stroke-width: 2; }
+  aside { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; align-self: start; position: sticky; top: 74px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .row button { flex: 1; min-width: 0; padding: 7px 4px; }
+  .section { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+  .section:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+  label { color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; margin-bottom: 4px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  input[type=number] { width: 84px; font: inherit; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+  #selected { font-weight: 600; min-height: 20px; }
+  #log { margin-top: 12px; font-size: 12px; color: var(--muted); min-height: 34px; white-space: pre-wrap; }
+  #log.error { color: var(--bad); }
+  #notice { display: none; background: #fbeed6; color: #6d4606; padding: 8px 20px; font-size: 13px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  #camera { display: none; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 22px; }
+  #camera .camhead { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  #camera .camhead h2 { margin: 0; }
+  #camBtn.on { background: var(--ok); border-color: var(--ok); color: #fff; }
+  #camBody { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 14px; align-items: start; }
+  @media (max-width: 560px) { #camBody { grid-template-columns: 1fr; } }
+  #camImg { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #000; border-radius: 8px; display: block; }
+  #camOff { width: 100%; aspect-ratio: 4 / 3; border-radius: 8px; border: 1.5px dashed var(--line); display: flex; align-items: center; justify-content: center; color: var(--muted); text-align: center; padding: 12px; }
+  #camAngle { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #camErr { color: var(--bad); font-size: 12px; margin-top: 8px; white-space: pre-wrap; }
+  .compass circle { fill: none; stroke: var(--line); stroke-width: 4; }
+  .compass line { stroke: var(--ok); stroke-width: 5; stroke-linecap: round; }
+</style>
+</head>
+<body>
+<header>
+  <h1>OpenBS servo panel</h1>
+  <span id="mode" class="badge">raw · no linkage check</span>
+  <span class="dot" id="conn" title="connection to the Pi"></span>
+  <span class="spacer"></span>
+  <button id="rescan" title="ping both adapters again">Rescan</button>
+  <button id="stopAll" title="stop every spin, torque off (Esc)">STOP ALL</button>
+</header>
+<div id="notice"></div>
+<main>
+  <section>
+    <div id="camera">
+      <div class="camhead">
+        <h2>Camera · gesture detection</h2>
+        <span class="spacer"></span>
+        <span class="small" id="camSrc" style="color:var(--muted);font-size:12px"></span>
+        <button id="camBtn">Turn on</button>
+      </div>
+      <div id="camBody">
+        <div><img id="camImg" alt="camera" style="display:none"><div id="camOff">Gesture detection is off</div></div>
+        <div>
+          <div class="small" style="color:var(--muted);font-size:12px">Finger angle</div>
+          <div id="camAngle">—</div>
+          <svg class="compass" viewBox="0 0 100 100" width="110" height="110">
+            <circle cx="50" cy="50" r="44"/><line id="camNeedle" x1="50" y1="50" x2="50" y2="50"/></svg>
+          <div class="small" id="camInfo" style="color:var(--muted);font-size:12px"></div>
+          <div id="camErr"></div>
+        </div>
+      </div>
+    </div>
+    <div id="groups"></div>
+  </section>
+  <aside>
+    <div class="section">
+      <h2>Selection</h2>
+      <div id="selected">none</div>
+      <div class="row" style="margin-top:8px">
+        <button data-pick="all">All</button>
+        <button data-pick="c">Feet</button>
+        <button data-pick="m">Joints</button>
+        <button data-pick="none">None</button>
+      </div>
+      <div class="hint">Click cards to select; shift-click for several.</div>
+    </div>
+    <div class="section">
+      <h2>Nudge</h2>
+      <div class="row">
+        <button data-cmd="-10">−10°</button><button data-cmd="-1">−1°</button>
+        <button data-cmd="+1">+1°</button><button data-cmd="+10">+10°</button>
+      </div>
+      <label><span>Go to position</span><span id="goVal">2048</span></label>
+      <input type="range" id="go" min="0" max="4095" value="2048">
+      <div class="row" style="margin-top:6px">
+        <button id="goBtn" class="primary">Go</button>
+        <button id="midBtn">Middle (2048)</button>
+      </div>
+      <label style="margin-top:6px"><span>Move speed (steps/s)</span></label>
+      <div class="row"><input type="number" id="speed" min="50" max="3000" step="50" value="400"><button id="speedBtn">Set</button></div>
+    </div>
+    <div class="section">
+      <h2>Spin (feet)</h2>
+      <label><span>Speed</span><span id="spinVal">400 steps/s · 6 rpm</span></label>
+      <input type="range" id="spin" min="-3000" max="3000" step="50" value="400">
+      <div class="row" style="margin-top:6px">
+        <button id="spinBtn" class="primary">Spin</button>
+        <button data-cmd="stop">Stop</button>
+      </div>
+    </div>
+    <div class="section">
+      <h2>Torque</h2>
+      <div class="row"><button data-cmd="hold">Hold (on)</button><button data-cmd="free">Free (off)</button></div>
+    </div>
+    <div id="log">Ready.</div>
+  </aside>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+let state = null, selected = new Set(), lastOk = 0;
+
+function dial(pos) {
+  const a = pos / 4096 * 2 * Math.PI, r = 26, c = 34;
+  const x = c + Math.sin(a) * r, y = c - Math.cos(a) * r;
+  return `<svg class="dial" viewBox="0 0 68 68" width="68" height="68">
+    <circle class="face" cx="34" cy="34" r="30"/>
+    <line class="tick" x1="34" y1="2" x2="34" y2="9"/>
+    <line x1="34" y1="34" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/>
+    <circle class="hub" cx="34" cy="34" r="4"/></svg>`;
+}
+
+function render() {
+  const groups = $("#groups");
+  const byAdapter = {};
+  for (const s of state.servos) (byAdapter[s.adapter] ||= []).push(s);
+  let html = "";
+  for (const [letter, title] of Object.entries(state.adapters)) {
+    const list = byAdapter[letter] || [];
+    html += `<h2>${title} <span style="text-transform:none;letter-spacing:0">(adapter ${letter})</span></h2><div class="grid">`;
+    if (!list.length) html += `<div class="small">no servos answer</div>`;
+    for (const s of list) {
+      const sel = selected.has(s.key) ? " sel" : "";
+      if (s.error) {
+        html += `<div class="card err${sel}" data-key="${s.key}"><div></div><div><div class="title">${s.key}</div><div class="small">${s.error}</div></div></div>`;
+        continue;
+      }
+      const hot = s.temperature >= 60 ? " hot" : "";
+      html += `<div class="card${sel}" data-key="${s.key}">
+        ${dial(s.pos)}
+        <div><div class="title">${s.key} <span class="name">${s.name || ""}</span></div>
+          <div class="big">${s.deg > 0 ? "+" : ""}${s.deg.toFixed(1)}°</div>
+          <div class="small">tick ${s.pos} · ${s.voltage.toFixed(1)} V · ${s.temperature} °C</div>
+          <div class="chips"><span class="chip${s.mode === "wheel" ? " wheel" : ""}">${s.mode === "wheel" ? "spinning mode" : s.mode}</span>
+          <span class="chip${s.torque ? " on" : ""}">torque ${s.torque ? "on" : "off"}</span>${hot ? `<span class="chip hot">hot</span>` : ""}</div>
+        </div></div>`;
+    }
+    html += `</div>`;
+  }
+  groups.innerHTML = html;
+  $("#selected").textContent = selected.size ? [...selected].join(", ") : "none";
+  const spin = $("#spin");                  // slider range follows the server's limit
+  if (+spin.max !== state.limits.spin) { spin.min = -state.limits.spin; spin.max = state.limits.spin; }
+  $("#mode").className = "badge" + (state.sim ? " sim" : "");
+  $("#mode").textContent = (state.sim ? "SIMULATION · " : "") + "raw · no linkage check";
+  renderCamera(state.camera);
+  const n = $("#notice");
+  n.style.display = state.notice ? "block" : "none";
+  n.textContent = state.notice;
+}
+
+let camLoading = false;
+function fetchFrame() {                    // next frame as soon as the last one arrived (~10 fps max)
+  camLoading = true;
+  const next = new Image();
+  next.onload = () => {
+    $("#camImg").src = next.src;
+    camLoading = false;
+    if (state && state.camera && state.camera.on) setTimeout(() => { if (!camLoading) fetchFrame(); }, 90);
+  };
+  next.onerror = () => { camLoading = false; };
+  next.src = "/api/camera.jpg?t=" + Date.now();
+}
+function renderCamera(c) {
+  const box = $("#camera");
+  box.style.display = c ? "block" : "none";
+  if (!c) return;
+  $("#camSrc").textContent = c.source;
+  const btn = $("#camBtn");
+  btn.textContent = c.on ? "Turn off" : "Turn on";
+  btn.className = c.on ? "on" : "";
+  $("#camErr").textContent = c.error || "";
+  $("#camAngle").textContent = c.hand ? `${c.angle_deg > 0 ? "+" : ""}${c.angle_deg.toFixed(1)}°` : (c.on ? "no hand" : "—");
+  const a = (c.angle_deg || 0) * Math.PI / 180, nd = $("#camNeedle");
+  nd.setAttribute("x2", c.hand ? (50 + 38 * Math.cos(a)).toFixed(1) : 50);
+  nd.setAttribute("y2", c.hand ? (50 - 38 * Math.sin(a)).toFixed(1) : 50);
+  $("#camInfo").textContent = c.on ? `${c.fps} fps · 0° = pointing right, +90° = up` : "";
+  const img = $("#camImg"), off = $("#camOff");
+  if (c.on && c.has_frame) {
+    img.style.display = "block"; off.style.display = "none";
+    if (!camLoading) fetchFrame();
+  } else {
+    img.style.display = "none"; off.style.display = "flex";
+    off.textContent = c.on ? "waiting for the first frame…" : "Gesture detection is off";
+  }
+}
+
+async function poll() {
+  try {
+    const r = await fetch("/api/state", {cache: "no-store"});
+    state = await r.json();
+    for (const k of [...selected]) if (!state.servos.some(s => s.key === k)) selected.delete(k);
+    lastOk = Date.now();
+    render();
+  } catch (e) { /* shown by the dot */ }
+  $("#conn").className = "dot" + (Date.now() - lastOk < 1500 ? " on" : "");
+  setTimeout(poll, 300);
+}
+
+function log(msg, isError) {
+  const l = $("#log");
+  l.textContent = msg;
+  l.className = isError ? "error" : "";
+}
+
+async function post(path, body) {
+  try {
+    const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+    const j = await r.json();
+    j.ok ? log(j.message) : log(j.error, true);
+  } catch (e) { log("no connection to the panel: " + e, true); }
+}
+
+const send = cmd => post("/api/cmd", {selected: [...selected], cmd});
+
+$("#groups").addEventListener("click", e => {
+  const card = e.target.closest(".card");
+  if (!card) return;
+  const k = card.dataset.key;
+  if (e.shiftKey || e.ctrlKey || e.metaKey) selected.has(k) ? selected.delete(k) : selected.add(k);
+  else selected = selected.has(k) && selected.size === 1 ? new Set() : new Set([k]);
+  render();
+});
+document.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => {
+  const p = b.dataset.pick;
+  selected = new Set(p === "none" ? [] : state.servos.filter(s => !s.error && (p === "all" || s.adapter === p)).map(s => s.key));
+  render();
+});
+document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => send(b.dataset.cmd));
+$("#go").oninput = () => $("#goVal").textContent = $("#go").value;
+$("#goBtn").onclick = () => send("go " + $("#go").value);
+$("#midBtn").onclick = () => { $("#go").value = 2048; $("#goVal").textContent = 2048; send("go 2048"); };
+$("#speedBtn").onclick = () => send("speed " + $("#speed").value);
+const spinLabel = () => { const v = +$("#spin").value; $("#spinVal").textContent = `${v} steps/s · ${Math.round(v * 60 / 4096)} rpm`; };
+$("#spin").oninput = spinLabel;
+$("#spinBtn").onclick = () => send("spin " + $("#spin").value);
+$("#stopAll").onclick = () => post("/api/stop_all");
+$("#rescan").onclick = () => post("/api/rescan");
+$("#camBtn").onclick = () => {
+  const on = !(state && state.camera && state.camera.on);
+  log(on ? "starting the camera…" : "stopping the camera…");
+  post("/api/camera", {on});
+};
+document.addEventListener("keydown", e => { if (e.key === "Escape") post("/api/stop_all"); });
+spinLabel();
+poll();
+</script>
+</body>
+</html>

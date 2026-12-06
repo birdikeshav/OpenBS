@@ -1,0 +1,117 @@
+# Robot constants. Code reads everything from here; nothing physical is hard-coded.
+#
+# Lengths in this file are MILLIMETRES and angles DEGREES, for readability.
+# lamp.config converts them to metres and radians on load.
+#
+# Values are estimates from CAD screenshots unless noted. Replace with CAD numbers.
+
+# ---------------------------------------------------------------- linkage
+# Side-plate plane, CAD reference pose. Origin O = foot of the fixed strut,
+# f = forward, u = up. The strut foot sits on the turntable axis.
+#
+# Lower four-bar: ground M1-E (base + fixed strut), crank M1-P (arm motor),
+#                 rod P-R, rocker E-R (disc plate, turns about the elbow E).
+# Head four-bar on the disc plate: ground E1-E2, crank E2-C (head motor),
+#                 coupler C-D (head bracket, carries the shade), rocker E1-D (grey bar).
+linkage:
+  strut_foot_height: 70   # TBD  table surface -> O
+  M1: [8.2, 2.9]          # arm motor axis, on the base
+  P:  [16.5, 86.1]        # crank tip -> rod
+  E:  [52.8, 114.0]       # elbow: top of the fixed strut
+  R:  [42.9, 166.5]       # rod -> disc plate
+  E1: [52.8, 104.1]       # grey bar root, on the disc plate (only 9.9 mm from E: check)
+  E2: [67.5, 144.9]       # head motor axis, on the disc plate
+  C:  [153.0, 107.1]      # black link tip -> head bracket
+  D:  [116.1, 51.0]       # grey bar tip -> head bracket
+  stem_length: 22         # bracket middle -> shade neck, perpendicular to the bracket
+  shade_length: 96        # shade neck -> mouth
+
+# ---------------------------------------------------------------- servos
+# Feetech/Waveshare ST3215 on a Waveshare bus servo adapter (USB serial).
+servo:
+  # The Pi's adapter (CH343 chip) appears as /dev/ttyACM0; the by-id path survives replugging.
+  # Windows: COM3 etc. Run tools/servo_scan.py to check.
+  port: /dev/serial/by-id/usb-1a86_USB_Single_Serial_5C93208095-if00
+  baudrate: 1000000
+  ticks_per_rev: 4096
+  speed: 1500             # default move speed, steps/s (0 = servo maximum)
+  acc: 50                 # default acceleration, units of 100 steps/s^2
+
+# Motor angles are measured FROM THE CAD POSE, as in the linkage viewer.
+#   id:        bus ID (confirm with tools/servo_scan.py). id: null = no servo
+#              fitted: the joint is held at fixed_deg (default 0) and never sent.
+#   cad_tick:  servo reading when the mechanism is in the CAD pose.
+#              Set with tools/calibrate.py. 2048 is a placeholder.
+#   direction: +1 or -1, so that positive angles match the viewer
+#   min/max:   software limits, enforced in the servo driver
+motors:
+  # No turntable on the current build (2026-12-06): the lamp always faces +x.
+  # To fit one: {id: 1, min_deg: -170, max_deg: 170, direction: 1, cad_tick: 2048}
+  turntable: {id: null, fixed_deg: 0}
+  # Arm motor (motor 1): base crank. The crank and rod line up at about -7 deg
+  # (toggle). Below 0 the arm stalls and then reverses, so stay above it.
+  arm:       {id: 2, min_deg: 0,    max_deg: 60,  direction: 1, cad_tick: 2048}
+  # Head motor (motor 2): on the disc plate, drives the upper black link.
+  # The lower servo was set to ID 2 on 2026-12-06; the upper one still ships as ID 1.
+  head:      {id: 3, min_deg: -70,  max_deg: 70,  direction: 1, cad_tick: 2048}
+
+# ---------------------------------------------------------------- hop
+# Two single-lobe cams in the base, one per side, on a SECOND Waveshare adapter
+# so cam polling never competes with the arm's bus traffic. Each hop is exactly
+# one cam revolution: rest (lobe up) -> lobe strikes the table and lifts the
+# base -> rest again. Both cams = hop forward; one cam = turn (the left cam
+# alone turns the lamp right).
+hop:
+  bus:
+    port: /dev/serial/by-id/usb-1a86_USB_Single_Serial_5C93208131-if00   # feet adapter (ttyACM1)
+    baudrate: 1000000
+  #   id:        unique across BOTH adapters so servo_scan output is unambiguous
+  #   direction: +1/-1 so that positive speed turns the cam the hopping way
+  #   rest_tick: shaft reading with the lobe straight up. tools/calibrate.py --cams
+  cams:
+    cam_left:  {id: 4, direction: 1,  rest_tick: 2048}
+    cam_right: {id: 5, direction: -1, rest_tick: 2048}   # mirrored mounting
+  cam:                    # starting dimensions, TBD from CAD
+    shaft_height: 20      # table -> cam shaft
+    hub_radius: 15
+    lift_radius: 25       # lobe tip; lift = 25 - 20 = 5 mm
+    lift_arc_deg: 70      # width of the lobe
+  track: 100              # TBD  distance between the two cams
+  speed: 3000             # cam speed while hopping, steps/s (one rev = 4096 steps)
+  acc: 0                  # 0 = servo maximum
+  creep_speed: 300        # slow final approach to the rest position
+  stop_lead_deg: 20       # cut the speed this far before rest, then creep. Tune on hardware.
+  rest_tolerance_deg: 4
+  # Motor poses, with the head given as shade pitch (deg, + up) so the shade
+  # stays meaningful whatever the arm does. The arm crouches near 0 (the
+  # four-bar toggles at -7) and launches upward.
+  crouch: {arm: 3,  pitch: -40}
+  launch: {arm: 45, pitch: 10}
+  overshoot_pitch: 28     # head whips past the launch pitch, then settles
+  timing:                 # seconds
+    crouch: 0.6           # start pose -> crouch
+    extend: 0.2           # crouch -> launch, finishing as the lobe peaks
+    overshoot: 0.15
+    settle: 0.8           # back to the start pose
+
+neutral_pose_deg: {turntable: 0, arm: 20, head: 0}
+
+safety:
+  max_temperature_c: 65
+  min_cell_voltage: 3.5
+  cells: 2                # TBD  2S or 3S pack
+
+# ---------------------------------------------------------------- web control panel
+# tools/panel.py: raw servo control in a browser (no linkage check, bring-up only).
+# Nothing starts it automatically. enabled: false makes it refuse to start.
+gui:
+  enabled: true
+  host: 127.0.0.1         # local only: reach it through `ssh -L 8080:localhost:8080`
+  port: 8080
+  deadman_s: 5.0          # no browser contact for this long -> stop spins, torque off (browsers slow hidden tabs to ~1 poll/s)
+  camera:                 # gesture detection, switched on/off from the panel
+    enabled: true         # false: the panel has no camera section
+    source: ros           # ros (RealSense ROS driver) | device index (0) or path (/dev/video4)
+    topic: /camera/camera/color/image_raw
+    mirror: false
+    max_fps: 15
